@@ -144,6 +144,23 @@ test('dashboard destaca a maior perda entre etapas e nao passa de 100%', functio
         ->assertViewHas('worst', 3);
 });
 
+test('aviso de acessos diretos concorda no singular e no plural', function () {
+    // 1 sessao que abriu o quiz sem passar pela presell
+    FunnelEvent::create(['session_id' => 'a', 'event' => 'quiz_start']);
+    $this->get(PAINEL.'?period=today')
+        ->assertOk()
+        ->assertSee('O quiz inclui 1 acesso direto, sem passar pela presell.')
+        ->assertDontSee('1 acessos diretos');
+
+    // 3 sessoes
+    FunnelEvent::create(['session_id' => 'b', 'event' => 'quiz_start']);
+    FunnelEvent::create(['session_id' => 'c', 'event' => 'quiz_start']);
+    $this->get(PAINEL.'?period=today')
+        ->assertOk()
+        ->assertSee('O quiz inclui 3 acessos diretos, sem passar pela presell.')
+        ->assertDontSee('3 acesso direto');
+});
+
 test('dashboard conta sessoes unicas por etapa', function () {
     foreach (['s1', 's1', 's2'] as $sid) {
         FunnelEvent::create(['session_id' => $sid, 'event' => 'quiz_start']);

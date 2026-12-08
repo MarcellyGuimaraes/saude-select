@@ -81,6 +81,8 @@
 @php
     $n = fn ($v) => number_format($v, 0, ',', '.');
     $pct = fn ($v) => $v === null ? '–' : number_format($v, 1, ',', '.').'%';
+    // "1 acesso direto" / "2 acessos diretos"
+    $diretos = fn ($v) => $n($v).' '.($v === 1 ? 'acesso direto' : 'acessos diretos');
     $today = now('America/Sao_Paulo')->format('Y-m-d');
 @endphp
 <div class="wrap">
@@ -125,7 +127,7 @@
                         @endphp
                         <li class="conv" aria-hidden="true">
                             <span class="pill-area">
-                                <span class="pill {{ $classe }}" @if ($row['direct'] > 0) title="inclui {{ $n($row['direct']) }} acessos diretos, sem passar pela etapa anterior" @endif>{{ $p === null ? '–' : number_format($p, 0, ',', '.').'%' }}</span>
+                                <span class="pill {{ $classe }}" @if ($row['direct'] > 0) title="inclui {{ $diretos($row['direct']) }}, sem passar pela etapa anterior" @endif>{{ $p === null ? '–' : number_format($p, 0, ',', '.').'%' }}</span>
                                 <span class="arrow">→</span>
                             </span>
                         </li>
@@ -149,7 +151,7 @@
                 <span class="bad">Maior perda: <b>{{ $funnel[$worst - 1]['label'] }} → {{ $funnel[$worst]['label'] }}</b> ({{ $pct($funnel[$worst]['lost_pct']) }} saíram)</span>
             @endif
             @if ($funnel[1]['direct'] > 0)
-                <span>O quiz inclui {{ $n($funnel[1]['direct']) }} acessos diretos, sem passar pela presell.</span>
+                <span>O quiz inclui {{ $diretos($funnel[1]['direct']) }}, sem passar pela presell.</span>
             @endif
         </p>
     </section>
