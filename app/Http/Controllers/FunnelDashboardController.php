@@ -54,12 +54,14 @@ class FunnelDashboardController extends Controller
             'periods' => self::PERIODS,
             'funnel' => $funnel,
             'worst' => $worst,
-            'hasData' => $funnel[0]['count'] > 0 || $funnel[2]['count'] > 0,
+            'hasData' => $funnel[0]['count'] > 0 || $funnel[1]['count'] > 0,
+            // altura das colunas: a maior etapa vira 100%
+            'max' => max(array_column($funnel, 'count')),
             'cards' => [
                 'presell' => $funnel[0]['count'],
-                'quiz' => $funnel[2]['count'],
-                'leads' => $funnel[8]['count'],
-                'rate' => $funnel[2]['count'] > 0 ? round($funnel[8]['count'] / $funnel[2]['count'] * 100, 1) : null,
+                'quiz' => $funnel[1]['count'],
+                'leads' => $funnel[7]['count'],
+                'rate' => $funnel[1]['count'] > 0 ? round($funnel[7]['count'] / $funnel[1]['count'] * 100, 1) : null,
             ],
         ]);
     }

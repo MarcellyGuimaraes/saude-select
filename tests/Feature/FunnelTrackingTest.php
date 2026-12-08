@@ -64,12 +64,14 @@ test('se o banco falhar, o painel mostra o motivo na tela e nao um erro mudo', f
         ->assertSee('falha de teste no banco');
 });
 
-test('dashboard mostra so periodo, metricas e etapas', function () {
+test('dashboard mostra so o funil na horizontal: 8 etapas, quantidade e conversao entre elas', function () {
     $this->get(PAINEL)
         ->assertOk()
         ->assertSee('Funil por etapas')
-        ->assertSee('Abriram o quiz')
-        ->assertSee('Passo 5: WhatsApp')
+        ->assertSeeInOrder(['Presell', 'Abriu o quiz', 'Nome', 'Perfil', 'Vidas', 'Planos', 'WhatsApp', 'Lead'])
+        ->assertSee('Do quiz ao lead')
+        ->assertViewHas('funnel', fn ($f) => count($f) === 8)
+        ->assertDontSee('Presell: clicou')
         ->assertDontSee('Leads por estado')
         ->assertDontSee('Erros mais frequentes')
         ->assertDontSee('Origem e campanha')
@@ -121,11 +123,10 @@ test('cada periodo pre-definido filtra o intervalo certo (fuso de Sao Paulo)', f
 });
 
 test('dashboard destaca a maior perda entre etapas e nao passa de 100%', function () {
-    // 4 sessoes passam pela presell e clicam; 10 abrem o quiz (6 chegaram direto);
+    // 4 sessoes passam pela presell; 10 abrem o quiz (6 chegaram direto);
     // 8 veem o passo 1; 2 veem o passo 2 (a maior perda: 75%) e essas 2 seguem ate virar lead.
     foreach (range(1, 4) as $i) {
         FunnelEvent::create(['session_id' => "p$i", 'event' => 'presell_view']);
-        FunnelEvent::create(['session_id' => "p$i", 'event' => 'presell_cta_click']);
     }
     foreach (range(1, 10) as $i) { FunnelEvent::create(['session_id' => "s$i", 'event' => 'quiz_start']); }
     foreach (range(1, 8) as $i) { FunnelEvent::create(['session_id' => "s$i", 'event' => 'quiz_step_view', 'step' => 1]); }
@@ -137,9 +138,10 @@ test('dashboard destaca a maior perda entre etapas e nao passa de 100%', functio
     $this->get(PAINEL.'?period=today')
         ->assertOk()
         ->assertSee('Maior perda')
-        ->assertSee('chegaram direto')
-        ->assertViewHas('funnel', fn ($f) => $f[2]['pct_prev'] === null && $f[2]['direct'] === 6 && $f[4]['lost_pct'] === 75.0)
-        ->assertViewHas('worst', 4);
+        ->assertSee('acessos diretos')
+        // [1] = quiz (6 chegaram direto, sem % acima de 100); [3] = Perfil, onde saem 75%
+        ->assertViewHas('funnel', fn ($f) => $f[1]['pct_prev'] === null && $f[1]['direct'] === 6 && $f[3]['lost_pct'] === 75.0)
+        ->assertViewHas('worst', 3);
 });
 
 test('dashboard conta sessoes unicas por etapa', function () {
