@@ -101,6 +101,14 @@
                         @endforeach
                     </select>
                 </label>
+                <label class="select" for="origin">
+                    <span style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Origem</span>
+                    <select name="origin" id="origin" aria-label="Origem">
+                        @foreach ($origins as $key => $label)
+                            <option value="{{ $key }}" @selected($origin === $key)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </label>
                 <span class="dates {{ $period === 'custom' ? 'on' : '' }}" id="dates">
                     <label>De <input type="date" name="from" value="{{ $from }}" max="{{ $today }}"></label>
                     <label>até <input type="date" name="to" value="{{ $to }}" max="{{ $today }}"></label>
@@ -150,8 +158,15 @@
             @if ($worst !== null)
                 <span class="bad">Maior perda: <b>{{ $funnel[$worst - 1]['label'] }} → {{ $funnel[$worst]['label'] }}</b> ({{ $pct($funnel[$worst]['lost_pct']) }} saíram)</span>
             @endif
-            @if ($funnel[1]['direct'] > 0)
-                <span>O quiz inclui {{ $diretos($funnel[1]['direct']) }}, sem passar pela presell.</span>
+            @if ($funnel[2]['direct'] > 0)
+                <span>O quiz inclui {{ $diretos($funnel[2]['direct']) }}, sem passar pelo botão da presell.</span>
+            @endif
+            <span>Origem das sessões:
+                <b>Google {{ $n($originCounts['google']) }}</b> · Meta {{ $n($originCounts['meta']) }} ·
+                Direto {{ $n($originCounts['direto']) }} · Outras {{ $n($originCounts['outras']) }}
+            </span>
+            @if ($hasBackfill)
+                <span>Os dias 01/12 a 08/12 (até 12h50) foram reconstruídos do log do servidor, contando pessoas pelo aparelho e IP, sem robôs. O clique no botão da presell, nesses dias, é estimado.</span>
             @endif
         </p>
     </section>
@@ -159,17 +174,19 @@
 <script>
     // Escolher um período envia na hora; "Personalizado" mostra as datas e espera o Aplicar.
     (function () {
-        var sel = document.getElementById("period"), dates = document.getElementById("dates"), form = document.getElementById("range-form");
+        var sel = document.getElementById("period"), org = document.getElementById("origin"), dates = document.getElementById("dates"), form = document.getElementById("range-form");
         if (!sel || !dates || !form) return;
+        function enviar() {
+            // datas só vão na URL quando o período é "Personalizado"
+            if (sel.value !== "custom") dates.querySelectorAll("input").forEach(function (i) { i.disabled = true; });
+            if (org && org.value === "") org.disabled = true; // origem "todas" não precisa ir na URL
+            form.submit();
+        }
         sel.addEventListener("change", function () {
             if (sel.value === "custom") { dates.classList.add("on"); var f = dates.querySelector("input"); if (f) f.focus(); }
-            else {
-                dates.classList.remove("on");
-                // datas só vão na URL quando o período é "Personalizado"
-                dates.querySelectorAll("input").forEach(function (i) { i.disabled = true; });
-                form.submit();
-            }
+            else { dates.classList.remove("on"); enviar(); }
         });
+        if (org) org.addEventListener("change", function () { if (sel.value !== "custom") enviar(); else form.submit(); });
     })();
 </script>
 </body>

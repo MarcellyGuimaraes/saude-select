@@ -21,10 +21,17 @@ class FunnelDashboardController extends Controller
     public function index(Request $request, FunnelReport $report): View|Response
     {
         [$period, $from, $to] = $this->resolvePeriod($request);
+        $origin = array_key_exists((string) $request->query('origin'), FunnelReport::ORIGINS)
+            ? (string) $request->query('origin')
+            : '';
 
         try {
             FunnelEvent::ensureTable();
-            $funnel = $report->funnel($from->utc(), $to->utc());
+            FunnelEvent::backfillDoLog();
+
+            $funnel = $report->funnel($from->utc(), $to->utc(), $origin ?: null);
+            $originCounts = $report->originCounts($from->utc(), $to->utc());
+            $hasBackfill = $report->hasBackfill($from->utc(), $to->utc());
         } catch (\Throwable $e) {
             report($e);
 
@@ -52,16 +59,20 @@ class FunnelDashboardController extends Controller
                 ? $from->format('d/m/Y')
                 : $from->format('d/m/Y').' a '.$to->format('d/m/Y'),
             'periods' => self::PERIODS,
+            'origins' => FunnelReport::ORIGINS,
+            'origin' => $origin,
+            'originCounts' => $originCounts,
+            'hasBackfill' => $hasBackfill,
             'funnel' => $funnel,
             'worst' => $worst,
-            'hasData' => $funnel[0]['count'] > 0 || $funnel[1]['count'] > 0,
+            'hasData' => $funnel[0]['count'] > 0 || $funnel[2]['count'] > 0,
             // altura das colunas: a maior etapa vira 100%
             'max' => max(array_column($funnel, 'count')),
             'cards' => [
                 'presell' => $funnel[0]['count'],
-                'quiz' => $funnel[1]['count'],
-                'leads' => $funnel[7]['count'],
-                'rate' => $funnel[1]['count'] > 0 ? round($funnel[7]['count'] / $funnel[1]['count'] * 100, 1) : null,
+                'quiz' => $funnel[2]['count'],
+                'leads' => $funnel[8]['count'],
+                'rate' => $funnel[2]['count'] > 0 ? round($funnel[8]['count'] / $funnel[2]['count'] * 100, 1) : null,
             ],
         ]);
     }
