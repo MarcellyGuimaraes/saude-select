@@ -3,10 +3,51 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
 
 class FunnelEvent extends Model
 {
     public const UPDATED_AT = null;
+
+    /**
+     * Cria a tabela se ainda não existir. É chamado pelo painel e pelo /api/track, então o
+     * funil funciona sem ninguém rodar `php artisan migrate` depois do deploy.
+     * (A migration usa este mesmo método, então rodar `migrate` depois também não dá conflito.)
+     */
+    public static function ensureTable(): void
+    {
+        if (Schema::hasTable('funnel_events')) {
+            return;
+        }
+
+        try {
+            Schema::create('funnel_events', function (Blueprint $table) {
+                $table->id();
+                $table->string('session_id', 64)->index();
+                $table->string('event', 40);
+                $table->unsignedTinyInteger('step')->nullable();
+                $table->string('page', 120)->nullable();
+                $table->string('profile', 20)->nullable();
+                $table->string('state_name', 60)->nullable();
+                $table->string('utm_source', 150)->nullable();
+                $table->string('utm_medium', 150)->nullable();
+                $table->string('utm_campaign', 150)->nullable();
+                $table->string('utm_content', 150)->nullable();
+                $table->string('utm_term', 150)->nullable();
+                $table->text('props')->nullable();
+                $table->timestamp('created_at')->nullable();
+
+                $table->index(['event', 'step', 'created_at']);
+                $table->index('created_at');
+            });
+        } catch (\Throwable $e) {
+            // dois acessos ao mesmo tempo: se a outra requisição já criou, está tudo certo
+            if (! Schema::hasTable('funnel_events')) {
+                throw $e;
+            }
+        }
+    }
 
     /** Eventos aceitos pelo /api/track (qualquer outro é rejeitado). */
     public const EVENTS = [

@@ -1,6 +1,11 @@
 <?php
 
 use App\Models\FunnelEvent;
+use App\Services\FunnelReport;
+use Illuminate\Support\Facades\Schema;
+
+/** Endereço do painel (definido em routes/web.php). */
+const PAINEL = '/funil-bp-36452e38e5e1';
 
 test('track grava evento valido sem dados pessoais', function () {
     $this->postJson('/api/track', [
@@ -27,30 +32,40 @@ test('track rejeita evento desconhecido', function () {
     expect(FunnelEvent::count())->toBe(0);
 });
 
-/** Cabecalho de autenticacao basica com a senha de teste configurada no test. */
-function dashboardLogin(string $user = 'trafego', string $senha = 'senha-de-teste'): array
-{
-    config(['services.funnel.user' => 'trafego', 'services.funnel.password_hash' => password_hash('senha-de-teste', PASSWORD_BCRYPT)]);
-
-    return ['Authorization' => 'Basic '.base64_encode($user.':'.$senha)];
-}
-
-test('dashboard pede login quando nao ha credenciais', function () {
-    dashboardLogin();
-
-    $this->get('/admin/funil')
-        ->assertUnauthorized()
-        ->assertHeader('WWW-Authenticate');
+test('painel abre sem login e o endereco antigo nao existe mais', function () {
+    $this->get(PAINEL)->assertOk()->assertSee('Funil por etapas');
+    $this->get('/admin/funil')->assertNotFound();
 });
 
-test('dashboard nega usuario ou senha errados e abre com o login certo', function () {
-    $this->withHeaders(dashboardLogin('trafego', 'senha-errada'))->get('/admin/funil')->assertUnauthorized();
-    $this->withHeaders(dashboardLogin('outro', 'senha-de-teste'))->get('/admin/funil')->assertUnauthorized();
-    $this->withHeaders(dashboardLogin())->get('/admin/funil')->assertOk()->assertSee('Funil por etapas');
+test('painel cria a tabela sozinho quando ela nao existe', function () {
+    Schema::dropIfExists('funnel_events');
+    expect(Schema::hasTable('funnel_events'))->toBeFalse();
+
+    $this->get(PAINEL)->assertOk()->assertSee('Funil por etapas');
+
+    expect(Schema::hasTable('funnel_events'))->toBeTrue();
+});
+
+test('o /api/track cria a tabela sozinho e grava o evento mesmo sem a migration', function () {
+    Schema::dropIfExists('funnel_events');
+
+    $this->postJson('/api/track', ['event' => 'quiz_start', 'session_id' => 'primeiro'])->assertNoContent();
+
+    expect(Schema::hasTable('funnel_events'))->toBeTrue()
+        ->and(FunnelEvent::where('session_id', 'primeiro')->count())->toBe(1);
+});
+
+test('se o banco falhar, o painel mostra o motivo na tela e nao um erro mudo', function () {
+    $this->mock(FunnelReport::class, fn ($m) => $m->shouldReceive('funnel')->andThrow(new RuntimeException('falha de teste no banco')));
+
+    $this->get(PAINEL)
+        ->assertStatus(500)
+        ->assertSee('Não consegui montar o funil')
+        ->assertSee('falha de teste no banco');
 });
 
 test('dashboard mostra so periodo, metricas e etapas', function () {
-    $this->withHeaders(dashboardLogin())->get('/admin/funil')
+    $this->get(PAINEL)
         ->assertOk()
         ->assertSee('Funil por etapas')
         ->assertSee('Abriram o quiz')
@@ -64,21 +79,20 @@ test('dashboard mostra so periodo, metricas e etapas', function () {
 test('dashboard aceita periodo personalizado e ignora datas invalidas', function () {
     FunnelEvent::create(['session_id' => 'a', 'event' => 'quiz_start', 'created_at' => '2026-11-10 15:00:00']);
     FunnelEvent::create(['session_id' => 'b', 'event' => 'quiz_start', 'created_at' => '2026-11-12 15:00:00']);
-    $h = dashboardLogin();
 
     // so o dia 10 (um quiz aberto)
-    $this->withHeaders($h)->get('/admin/funil?period=custom&from=2026-11-10&to=2026-11-10')
+    $this->get(PAINEL.'?period=custom&from=2026-11-10&to=2026-11-10')
         ->assertOk()->assertViewHas('cards', fn ($c) => $c['quiz'] === 1)->assertViewHas('period', 'custom');
 
     // intervalo invertido ou texto qualquer: cai nos ultimos 7 dias
-    $this->withHeaders($h)->get('/admin/funil?period=custom&from=2026-11-20&to=2026-11-10')
+    $this->get(PAINEL.'?period=custom&from=2026-11-20&to=2026-11-10')
         ->assertOk()->assertViewHas('period', '7d');
-    $this->withHeaders($h)->get('/admin/funil?period=custom&from=abc&to=xyz')
+    $this->get(PAINEL.'?period=custom&from=abc&to=xyz')
         ->assertOk()->assertViewHas('period', '7d');
 });
 
 test('dashboard tem os periodos pre-definidos no menu, na ordem pedida', function () {
-    $this->withHeaders(dashboardLogin())->get('/admin/funil')
+    $this->get(PAINEL)
         ->assertOk()
         ->assertSeeInOrder(['Hoje', 'Ontem', 'Hoje e ontem', '3 dias', '7 dias', '14 dias', 'Este mês', 'Mês passado', 'Personalizado'])
         ->assertSee('family=Sora', false);
@@ -87,7 +101,6 @@ test('dashboard tem os periodos pre-definidos no menu, na ordem pedida', functio
 test('cada periodo pre-definido filtra o intervalo certo (fuso de Sao Paulo)', function () {
     // "agora": 19/11/2026 12:00 em Sao Paulo (15:00 UTC)
     $this->travelTo(\Carbon\CarbonImmutable::parse('2026-11-19 15:00:00', 'UTC'));
-    $h = dashboardLogin();
 
     foreach (['2026-11-19 14:00:00' => 'd19', '2026-11-18 15:00:00' => 'd18', '2026-11-17 15:00:00' => 'd17',
               '2026-11-13 15:00:00' => 'd13', '2026-11-06 15:00:00' => 'd06', '2026-11-02 15:00:00' => 'd02',
@@ -95,7 +108,7 @@ test('cada periodo pre-definido filtra o intervalo certo (fuso de Sao Paulo)', f
         FunnelEvent::create(['session_id' => $sid, 'event' => 'quiz_start', 'created_at' => $quando]);
     }
 
-    $quiz = fn (string $periodo) => $this->withHeaders($h)->get("/admin/funil?period=$periodo")->viewData('cards')['quiz'];
+    $quiz = fn (string $periodo) => $this->get(PAINEL."?period=$periodo")->viewData('cards')['quiz'];
 
     expect($quiz('today'))->toBe(1)             // 19
         ->and($quiz('yesterday'))->toBe(1)      // 18
@@ -108,7 +121,6 @@ test('cada periodo pre-definido filtra o intervalo certo (fuso de Sao Paulo)', f
 });
 
 test('dashboard destaca a maior perda entre etapas e nao passa de 100%', function () {
-    $h = dashboardLogin();
     // 4 sessoes passam pela presell e clicam; 10 abrem o quiz (6 chegaram direto);
     // 8 veem o passo 1; 2 veem o passo 2 (a maior perda: 75%) e essas 2 seguem ate virar lead.
     foreach (range(1, 4) as $i) {
@@ -122,7 +134,7 @@ test('dashboard destaca a maior perda entre etapas e nao passa de 100%', functio
         FunnelEvent::create(['session_id' => "s$i", 'event' => 'generate_lead', 'step' => 6]);
     }
 
-    $this->withHeaders($h)->get('/admin/funil?period=today')
+    $this->get(PAINEL.'?period=today')
         ->assertOk()
         ->assertSee('Maior perda')
         ->assertSee('chegaram direto')
@@ -130,21 +142,13 @@ test('dashboard destaca a maior perda entre etapas e nao passa de 100%', functio
         ->assertViewHas('worst', 4);
 });
 
-test('dashboard fica desligado se nao houver hash configurado', function () {
-    config(['services.funnel.user' => 'trafego', 'services.funnel.password_hash' => '']);
-
-    $this->withHeaders(['Authorization' => 'Basic '.base64_encode('trafego:')])->get('/admin/funil')->assertUnauthorized();
-});
-
 test('dashboard conta sessoes unicas por etapa', function () {
-    $headers = dashboardLogin();
-
     foreach (['s1', 's1', 's2'] as $sid) {
         FunnelEvent::create(['session_id' => $sid, 'event' => 'quiz_start']);
     }
     FunnelEvent::create(['session_id' => 's1', 'event' => 'generate_lead']);
 
-    $this->withHeaders($headers)->get('/admin/funil?period=today')
+    $this->get(PAINEL.'?period=today')
         ->assertOk()
         ->assertViewHas('cards', fn ($c) => $c['quiz'] === 2 && $c['leads'] === 1 && $c['rate'] === 50.0);
 });

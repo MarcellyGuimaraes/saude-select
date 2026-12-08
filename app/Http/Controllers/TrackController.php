@@ -34,7 +34,7 @@ class TrackController extends Controller
             $utm = is_array($data['utm'] ?? null) ? $data['utm'] : [];
             $props = $this->cleanProps($data['props'] ?? []);
 
-            FunnelEvent::create([
+            $attributes = [
                 'session_id' => $data['session_id'],
                 'event' => $data['event'],
                 'step' => $data['step'] ?? null,
@@ -47,7 +47,15 @@ class TrackController extends Controller
                 'utm_content' => $this->str($utm['utm_content'] ?? null, 150),
                 'utm_term' => $this->str($utm['utm_term'] ?? null, 150),
                 'props' => $props ?: null,
-            ]);
+            ];
+
+            try {
+                FunnelEvent::create($attributes);
+            } catch (\Throwable) {
+                // servidor sem a tabela (migration nunca rodou): cria e grava de novo
+                FunnelEvent::ensureTable();
+                FunnelEvent::create($attributes);
+            }
         } catch (\Throwable $e) {
             Log::warning('Track: falha ao gravar evento', ['event' => $data['event'], 'error' => $e->getMessage()]);
         }
