@@ -42,8 +42,10 @@ Route::view('/termos', 'site.termos')->name('site.termos');
 Route::post('/api/track', [\App\Http\Controllers\TrackController::class , 'store'])
     ->middleware('throttle:240,1')
     ->name('api.track');
-Route::get('/admin/funil', [\App\Http\Controllers\FunnelDashboardController::class , 'index'])
-    ->middleware('throttle:30,1')
-    ->name('admin.funil');
+// Painel do funil (sem login). O "segredo" é o próprio nome do endereço: não divulgue o link.
+// Para trocar o endereço, é só mudar o texto abaixo.
+Route::get('/funil-bp-36452e38e5e1', [\App\Http\Controllers\FunnelDashboardController::class , 'index'])
+    ->middleware('throttle:60,1')
+    ->name('funil.painel');
 
 require __DIR__ . '/settings.php';

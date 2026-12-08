@@ -2,22 +2,38 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FunnelEvent;
 use App\Services\FunnelReport;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
+use Illuminate\Support\Str;
 
+/**
+ * Painel do funil. Sem login: quem protege é o endereço (um nome longo e difícil de adivinhar,
+ * definido em routes/web.php) e o noindex. Cria a própria tabela se ela ainda não existir.
+ */
 class FunnelDashboardController extends Controller
 {
     private const TZ = 'America/Sao_Paulo';
 
-    public function index(Request $request, FunnelReport $report): View
+    public function index(Request $request, FunnelReport $report): View|Response
     {
-        $this->authorizeAccess($request);
-
         [$period, $from, $to] = $this->resolvePeriod($request);
 
-        $funnel = $report->funnel($from->utc(), $to->utc());
+        try {
+            FunnelEvent::ensureTable();
+            $funnel = $report->funnel($from->utc(), $to->utc());
+        } catch (\Throwable $e) {
+            report($e);
+
+            // mostra o motivo na própria tela, em vez de um "Server Error" sem pistas
+            return response()->view('admin.funil-erro', [
+                'tipo' => class_basename($e),
+                'mensagem' => Str::limit($e->getMessage(), 700),
+            ], 500);
+        }
 
         // Maior perda entre etapas consecutivas (só etapas comparáveis e com perda real).
         $worst = null;
@@ -110,23 +126,5 @@ class FunnelDashboardController extends Controller
         } catch (\Throwable) {
             return null;
         }
-    }
-
-    /**
-     * Login por autenticacao basica: o navegador abre a janela de usuario e senha.
-     * Sem credenciais corretas responde 401. Se nao houver usuario/hash configurado, fica desligado.
-     */
-    private function authorizeAccess(Request $request): void
-    {
-        $user = (string) config('services.funnel.user');
-        $hash = (string) config('services.funnel.password_hash');
-
-        $ok = $user !== '' && $hash !== ''
-            && hash_equals($user, (string) $request->getUser())
-            && password_verify((string) $request->getPassword(), $hash);
-
-        abort_unless($ok, 401, 'Acesso restrito.', [
-            'WWW-Authenticate' => 'Basic realm="BuscarPlanos Funil", charset="UTF-8"',
-        ]);
     }
 }
