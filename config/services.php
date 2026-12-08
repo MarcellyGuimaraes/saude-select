@@ -55,6 +55,11 @@ return [
         'admin_whatsapp' => env('ADMIN_NOTIFICATION_WHATSAPP', '5521988965001'),
     ],
 
+    'funil' => [
+        // Carrega a semana reconstruida do log do servidor no painel (uma unica vez). Desligue com FUNIL_BACKFILL=false.
+        'backfill' => env('FUNIL_BACKFILL', true),
+    ],
+
     'gtm' => [
         // Container GTM padrão. Para trocar, defina GTM_ID no .env; para desligar, GTM_ID=off.
         'id' => env('GTM_ID', 'GTM-KN532XF7') === 'off' ? null : env('GTM_ID', 'GTM-KN532XF7'),

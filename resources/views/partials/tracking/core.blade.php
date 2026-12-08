@@ -39,6 +39,40 @@
         try { return JSON.parse(lsGet('fs_utm') || '{}') || {}; } catch (e) { return {}; }
     }
 
+    // Origem para o PAINEL: a UTM manda; sem UTM, deduz pelo código do anúncio (gclid = Google, fbclid = Meta)
+    // ou pelo site de onde a pessoa veio. Vazio = acesso direto. Só vai para o painel, não para o GTM.
+    function origem(utm) {
+        var out = {};
+        UTM_KEYS.forEach(function (k) { if (utm[k]) out[k] = utm[k]; });
+        if (out.utm_source) return out;
+
+        var salvo = null;
+        try { salvo = JSON.parse(lsGet('fs_origem') || 'null'); } catch (e) {}
+        function guarda(o) { lsSet('fs_origem', JSON.stringify(o)); return o; }
+
+        try {
+            var p = new URLSearchParams(window.location.search);
+            if (p.get('gclid') || p.get('gbraid') || p.get('wbraid') || p.get('gad_source')) {
+                var g = { utm_source: 'google', utm_medium: 'cpc' };
+                if (p.get('gad_campaignid')) g.utm_campaign = p.get('gad_campaignid');
+                return guarda(g);
+            }
+            if (p.get('fbclid')) return guarda({ utm_source: 'meta', utm_medium: 'paid' });
+        } catch (e) {}
+
+        if (salvo && salvo.utm_source) return salvo;
+
+        try {
+            var host = new URL(document.referrer).hostname;
+            if (host && host.indexOf(window.location.hostname) === -1) {
+                if (/(^|\.)google\./.test(host)) return guarda({ utm_source: 'google', utm_medium: 'organic' });
+                if (/(^|\.)(facebook|instagram|fb)\./.test(host) || /l\.facebook\.com$/.test(host)) return guarda({ utm_source: 'meta', utm_medium: 'social' });
+                return guarda({ utm_source: host.replace(/^www\./, ''), utm_medium: 'referral' });
+            }
+        } catch (e) {}
+        return out;
+    }
+
     window.fsTrack = function (name, props) {
         try {
             props = props || {};
@@ -67,7 +101,7 @@
                     session_id: sid,
                     page: window.location.pathname,
                     step: props.step || null,
-                    utm: utm,
+                    utm: origem(utm),
                     props: props
                 })
             }).catch(function () {});

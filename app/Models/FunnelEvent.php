@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 class FunnelEvent extends Model
@@ -67,6 +69,47 @@ class FunnelEvent extends Model
         'quiz_error',
         'generate_lead',
     ];
+
+    /** Marca gravada nos eventos reconstruídos do log do servidor (props.backfill). */
+    public const BACKFILL_MARCA = 'log-2026-12-01_08';
+
+    /**
+     * Carrega UMA vez a semana de 01/12 a 08/12 reconstruída do log de acessos do servidor, para o painel
+     * não começar vazio. Só pessoas (sem robôs), sem IP: o visitante vira um código que não dá para reverter.
+     * Não faz nada se já foi carregada, se o arquivo não existe ou se estiver desligada (FUNIL_BACKFILL=false).
+     */
+    public static function backfillDoLog(): void
+    {
+        if (! config('services.funil.backfill', true)) {
+            return;
+        }
+
+        $arquivo = database_path('backfill/funil-log-2026-12.json');
+        if (! is_file($arquivo)) {
+            return;
+        }
+
+        $jaCarregada = fn () => static::query()->where('props', 'like', '%"backfill":"'.self::BACKFILL_MARCA.'"%')->exists();
+        if ($jaCarregada()) {
+            return;
+        }
+
+        $carregar = function () use ($arquivo, $jaCarregada) {
+            if ($jaCarregada()) {
+                return; // outra requisição acabou de carregar
+            }
+            $linhas = json_decode((string) file_get_contents($arquivo), true) ?: [];
+            foreach (array_chunk($linhas, 200) as $lote) {
+                DB::table('funnel_events')->insert($lote);
+            }
+        };
+
+        try {
+            Cache::lock('funil-backfill', 30)->block(5, $carregar);
+        } catch (\Throwable) {
+            $carregar(); // sem cache/lock disponível: carrega do mesmo jeito (a checagem acima evita duplicar)
+        }
+    }
 
     /** Nome de cada passo do quiz (step 6 = tela de sucesso). */
     public const STEP_NAMES = [

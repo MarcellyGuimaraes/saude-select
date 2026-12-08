@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\FunnelEvent;
+use App\Support\Crawlers;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -29,6 +30,11 @@ class TrackController extends Controller
             'utm' => ['nullable', 'array'],
             'props' => ['nullable', 'array'],
         ]);
+
+        // robôs (verificação de anúncio do Google/Meta, buscadores...) não entram na contagem
+        if (Crawlers::isCrawler($request)) {
+            return response()->json(null, 204);
+        }
 
         try {
             $utm = is_array($data['utm'] ?? null) ? $data['utm'] : [];
