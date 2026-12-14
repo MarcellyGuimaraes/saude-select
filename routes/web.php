@@ -37,6 +37,9 @@ Route::controller(PropostaController::class)->group(function () {
 
 // Presell (página de aquecimento antes do quiz) e rastreamento do funil
 Route::view('/presell', 'presell')->name('presell');
+// Versao 2 da presell (anuncios do Google): o botao abre um pop-up e segue direto para o WhatsApp
+Route::view('/google', 'presell-whatsapp')->name('presell.google');
+Route::get('/Google', fn (\Illuminate\Http\Request $r) => redirect('/google'.($r->getQueryString() ? '?'.$r->getQueryString() : ''), 301));
 Route::view('/privacidade', 'site.privacidade')->name('site.privacidade');
 Route::view('/termos', 'site.termos')->name('site.termos');
 Route::post('/api/track', [\App\Http\Controllers\TrackController::class , 'store'])

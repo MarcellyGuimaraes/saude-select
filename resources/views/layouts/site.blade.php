@@ -10,8 +10,8 @@
 
     <title>@yield('title')</title>
     <meta name="description" content="@yield('description')">
-    <meta name="robots" content="index, follow">
-    <link rel="canonical" href="{{ url()->current() }}">
+    <meta name="robots" content="@yield('robots', 'index, follow')">
+    <link rel="canonical" href="@yield('canonical', url()->current())">
     <meta name="theme-color" content="#F6F3EC">
 
     <meta property="og:type" content="website">
