@@ -56,6 +56,8 @@ class FunnelEvent extends Model
         'presell_view',
         'presell_scroll_50',
         'presell_cta_click',
+        'presell_modal_open',
+        'presell_whatsapp_click',
         'quiz_start',
         'quiz_location_resolved',
         'quiz_step_view',

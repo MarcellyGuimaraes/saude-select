@@ -14,6 +14,9 @@ return [
     'phone' => env('COMPANY_PHONE'),             // exibido como veio, ex.: (21) 98896-5001
     'address' => env('COMPANY_ADDRESS'),
 
+    // WhatsApp que recebe os contatos da presell /google (so digitos, com DDI, ex.: 5521999999999)
+    'whatsapp' => preg_replace('/\D+/', '', (string) env('COMPANY_WHATSAPP', '')),
+
     'facebook' => 'https://www.facebook.com/buscarplanos',
     'instagram' => 'https://www.instagram.com/buscarplanos',
 ];
